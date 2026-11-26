@@ -41,7 +41,7 @@ relay.on('connection', (socket, request) => {
       return;
     }
 
-    const { x, y, z, yaw, introState, introId, introStartsAt, puzzle } = pose ?? {};
+    const { x, y, z, yaw, introState, introId, introStartsAt, puzzle, tvMuted } = pose ?? {};
     if (![x, z, yaw].every(Number.isFinite)) return;
 
     latestPose = JSON.stringify({
@@ -52,7 +52,8 @@ relay.on('connection', (socket, request) => {
       introState: introStates.has(introState) ? introState : 'idle',
       introId: typeof introId === 'string' ? introId.slice(0, 64) : '',
       introStartsAt: Number.isFinite(introStartsAt) ? introStartsAt : 0,
-      puzzle: puzzleStates.has(puzzle) ? puzzle : 'explore'
+      puzzle: puzzleStates.has(puzzle) ? puzzle : 'explore',
+      tvMuted: typeof tvMuted === 'boolean' ? tvMuted : undefined
     });
 
     for (const viewer of relay.clients) {
