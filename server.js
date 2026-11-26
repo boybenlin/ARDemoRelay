@@ -8,11 +8,17 @@ const server = createServer((_request, response) => {
 
 const relay = new WebSocketServer({ server, maxPayload: 512 });
 const introStates = new Set(['idle', 'intro', 'game']);
+const puzzleStates = new Set(['explore', 'memo', 'keypad', 'stone']);
+
 let latestPose;
 
 relay.on('connection', (socket, request) => {
   const url = new URL(request.url, 'http://localhost');
   const role = url.searchParams.get('role');
+
+  socket.on('error', error => {
+    console.error('WebSocket error:', error.message);
+  });
 
   if (role !== 'phone' && role !== 'tv') {
     socket.close(1008, 'Choose a phone or TV role');
@@ -20,7 +26,6 @@ relay.on('connection', (socket, request) => {
   }
 
   socket.role = role;
-  socket.on('error', error => console.error('WebSocket error:', error.message));
 
   if (role === 'tv' && latestPose) {
     socket.send(latestPose);
@@ -36,7 +41,7 @@ relay.on('connection', (socket, request) => {
       return;
     }
 
-    const { x, y, z, yaw, introState, introId, introStartsAt } = pose ?? {};
+    const { x, y, z, yaw, introState, introId, introStartsAt, puzzle } = pose ?? {};
     if (![x, z, yaw].every(Number.isFinite)) return;
 
     latestPose = JSON.stringify({
@@ -46,7 +51,8 @@ relay.on('connection', (socket, request) => {
       yaw,
       introState: introStates.has(introState) ? introState : 'idle',
       introId: typeof introId === 'string' ? introId.slice(0, 64) : '',
-      introStartsAt: Number.isFinite(introStartsAt) ? introStartsAt : 0
+      introStartsAt: Number.isFinite(introStartsAt) ? introStartsAt : 0,
+      puzzle: puzzleStates.has(puzzle) ? puzzle : 'explore'
     });
 
     for (const viewer of relay.clients) {
