@@ -2,15 +2,17 @@ import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
 const server = createServer((_request, response) => {
-  response.writeHead(200, { 'Content-Type': 'text/plain' });
+  response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
   response.end('AR relay is running');
 });
 
 const relay = new WebSocketServer({ server, maxPayload: 512 });
+const introStates = new Set(['idle', 'intro', 'game']);
 let latestPose;
 
 relay.on('connection', (socket, request) => {
-  const role = new URL(request.url, 'http://localhost').searchParams.get('role');
+  const url = new URL(request.url, 'http://localhost');
+  const role = url.searchParams.get('role');
 
   if (role !== 'phone' && role !== 'tv') {
     socket.close(1008, 'Choose a phone or TV role');
@@ -18,9 +20,11 @@ relay.on('connection', (socket, request) => {
   }
 
   socket.role = role;
-  socket.on('error', console.error);
+  socket.on('error', error => console.error('WebSocket error:', error.message));
 
-  if (role === 'tv' && latestPose) socket.send(latestPose);
+  if (role === 'tv' && latestPose) {
+    socket.send(latestPose);
+  }
 
   socket.on('message', raw => {
     if (role !== 'phone') return;
@@ -32,10 +36,19 @@ relay.on('connection', (socket, request) => {
       return;
     }
 
-    const { x, z, yaw } = pose ?? {};
+    const { x, y, z, yaw, introState, introId, introStartsAt } = pose ?? {};
     if (![x, z, yaw].every(Number.isFinite)) return;
 
-    latestPose = JSON.stringify({ x, z, yaw });
+    latestPose = JSON.stringify({
+      x,
+      y: Number.isFinite(y) ? y : undefined,
+      z,
+      yaw,
+      introState: introStates.has(introState) ? introState : 'idle',
+      introId: typeof introId === 'string' ? introId.slice(0, 64) : '',
+      introStartsAt: Number.isFinite(introStartsAt) ? introStartsAt : 0
+    });
+
     for (const viewer of relay.clients) {
       if (viewer.role === 'tv' && viewer.readyState === WebSocket.OPEN) {
         viewer.send(latestPose);
@@ -44,4 +57,7 @@ relay.on('connection', (socket, request) => {
   });
 });
 
-server.listen(Number(process.env.PORT || 10000), '0.0.0.0');
+const port = Number(process.env.PORT || 10000);
+server.listen(port, '0.0.0.0', () => {
+  console.log(`AR relay is listening on port ${port}`);
+});
