@@ -41,7 +41,7 @@ relay.on('connection', (socket, request) => {
       return;
     }
 
-    const { x, y, z, yaw, introState, introId, introStartsAt, puzzle, tvMuted } = pose ?? {};
+    const { x, y, z, yaw, introState, introId, introStartsAt, introDelayMs, puzzle, tvMuted } = pose ?? {};
     if (![x, z, yaw].every(Number.isFinite)) return;
 
     latestPose = JSON.stringify({
@@ -52,6 +52,8 @@ relay.on('connection', (socket, request) => {
       introState: introStates.has(introState) ? introState : 'idle',
       introId: typeof introId === 'string' ? introId.slice(0, 64) : '',
       introStartsAt: Number.isFinite(introStartsAt) ? introStartsAt : 0,
+      introDelayMs: Number.isFinite(introDelayMs)
+        ? Math.max(0, Math.min(introDelayMs, 5000)) : undefined,
       puzzle: puzzleStates.has(puzzle) ? puzzle : 'explore',
       tvMuted: typeof tvMuted === 'boolean' ? tvMuted : undefined
     });
@@ -68,3 +70,4 @@ const port = Number(process.env.PORT || 10000);
 server.listen(port, '0.0.0.0', () => {
   console.log(`AR relay is listening on port ${port}`);
 });
+
