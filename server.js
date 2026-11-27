@@ -12,6 +12,16 @@ const puzzleStates = new Set(['explore', 'memo', 'keypad', 'stone']);
 
 let latestPose;
 
+function notifyPhones() {
+  const clients = [...relay.clients];
+  const ready = clients.some(client =>
+    client.role === 'tv' && client.introReady && client.readyState === WebSocket.OPEN);
+  const message = JSON.stringify({ type: 'tv-ready', ready });
+  for (const phone of clients) {
+    if (phone.role === 'phone' && phone.readyState === WebSocket.OPEN) phone.send(message);
+  }
+}
+
 relay.on('connection', (socket, request) => {
   const url = new URL(request.url, 'http://localhost');
   const role = url.searchParams.get('role');
@@ -26,18 +36,26 @@ relay.on('connection', (socket, request) => {
   }
 
   socket.role = role;
+  socket.on('close', notifyPhones);
+  notifyPhones();
 
   if (role === 'tv' && latestPose) {
     socket.send(latestPose);
   }
 
   socket.on('message', raw => {
-    if (role !== 'phone') return;
-
     let pose;
     try {
       pose = JSON.parse(raw.toString());
     } catch {
+      return;
+    }
+
+    if (role === 'tv') {
+      if (pose?.type === 'tv-ready') {
+        socket.introReady = pose.ready === true;
+        notifyPhones();
+      }
       return;
     }
 
@@ -70,4 +88,5 @@ const port = Number(process.env.PORT || 10000);
 server.listen(port, '0.0.0.0', () => {
   console.log(`AR relay is listening on port ${port}`);
 });
+
 
